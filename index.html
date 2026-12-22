@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RESERVATION MACHINES</title>
+<style>
+:root{--bg:#eef1f4;--s:#fff;--t:#17212b;--m:#5d6b78;--l:#d3dae1;--a:#2446d8;--p0:#d6293e;--p1:#e8820c;--p2:#2446d8;--p3:#7a8794}
+@media(prefers-color-scheme:dark){:root{--bg:#10161d;--s:#1a232d;--t:#e8edf2;--m:#98a6b3;--l:#2e3a46;--a:#7590ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.45 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:20px 16px}h1{font-size:30px;margin:0}h2{font-size:18px;margin:26px 0 10px}p{margin:0;color:var(--m)}
+header{display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{flex:1}header img{max-height:52px;max-width:180px;background:#fff;padding:4px;border-radius:4px}
+form,.card{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;background:var(--s);padding:14px;border:1px solid var(--l);border-radius:10px}
+label{display:grid;gap:4px;font-size:13px;color:var(--m)}
+input,select,button{font:inherit;color:var(--t);background:var(--s);border:1px solid var(--l);border-radius:6px;padding:8px;min-width:0}
+button{cursor:pointer}.go{background:var(--a);border-color:var(--a);color:#fff;align-self:end}
+#msg{margin:8px 0;min-height:1.4em;color:var(--t)}
+.leg{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px;font-size:13px}.leg b{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px}
+.wrap{overflow-x:auto}.wrap>div{min-width:640px}
+.day{display:grid;grid-template-columns:74px 1fr;gap:8px;align-items:center;margin:5px 0;font-size:13px}
+.bed{position:relative;height:40px;border-radius:4px;border:1px solid var(--l);background:var(--s) repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--l) calc(25% - 1px) 25%)}
+.bed i{position:absolute;top:2px;bottom:2px;border-radius:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 4px;font:600 11px/17px system-ui;color:#fff;border-right:1px solid var(--s)}
+.bed i[data-p="1"]{color:#111}
+.scale{display:flex;justify-content:space-between;margin-left:82px;font-size:12px;color:var(--m)}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--s);border:1px solid var(--l);border-left:6px solid;border-radius:8px;padding:10px 12px;margin-bottom:8px}li div{flex:1;min-width:200px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+[hidden]{display:none!important}
+</style></head><body><main>
+<header><h1>RESERVATION MACHINES</h1><img src="pdd.png" alt="Palais de la découverte" onerror="this.hidden=true"><img src="uni.png" alt="Universcience" onerror="this.hidden=true"></header>
+<p id="msg" role="status"></p>
+
+<section id="auth"><form id="login">
+<label id="nameL" hidden>Votre nom<input id="name" maxlength="60" autocomplete="name"></label>
+<label>E-mail<input id="email" type="email" required autocomplete="email"></label>
+<label>Mot de passe<input id="pw" type="password" minlength="8" required autocomplete="current-password"></label>
+<button class="go" id="loginBtn">Se connecter</button>
+<button type="button" id="toggle">Créer un compte</button></form></section>
+
+<section id="app" hidden>
+<p>Connecté : <span id="who"></span> <button id="out">Se déconnecter</button></p>
+<h2>Réserver un créneau</h2>
+<form id="f">
+<label>Imprimante<select id="pid"></select></label>
+<label>Pièce à imprimer<input id="piece" required maxlength="80"></label>
+<label>Début<input id="debut" type="datetime-local" required></label>
+<label>Heures<input id="h" type="number" min="0" max="72" value="2" required></label>
+<label>Minutes<input id="mn" type="number" min="0" max="59" value="0" required></label>
+<label>Priorité<select id="prio"><option value="0">Urgente</option><option value="1">Haute</option><option value="2" selected>Normale</option><option value="3">Basse</option></select></label>
+<button class="go">Réserver</button></form>
+<p>Priorité urgente ou haute : un créneau de secours de même durée est réservé juste après.</p>
+<h2>Les 7 prochains jours</h2>
+<div class="leg"><span><b style="background:var(--p0)"></b>Urgente</span><span><b style="background:var(--p1)"></b>Haute</span><span><b style="background:var(--p2)"></b>Normale</span><span><b style="background:var(--p3)"></b>Basse</span></div>
+<div class="wrap"><div id="week"></div></div>
+<h2>Impressions prévues</h2><ul id="list"></ul>
+<section id="adm" hidden><h2>Administration</h2><div id="machines"></div>
+<div class="row"><input id="newm" maxlength="60" placeholder="Nouvelle imprimante" aria-label="Nom de la nouvelle imprimante"><button id="addm">Ajouter</button></div></section>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
+<script>
+// ====== À REMPLIR (Supabase > Project Settings > API) ======
+const SUPABASE_URL="COLLEZ_ICI_L_URL_DU_PROJET";
+const SUPABASE_KEY="COLLEZ_ICI_LA_CLE_ANON_PUBLIQUE";
+// ===========================================================
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY),$=i=>document.getElementById(i);
+const P=["Urgente","Haute","Normale","Basse"];
+let me=null,admin=false,printers=[],rows=[],names={},signup=false;
+const say=t=>$("msg").textContent=t||"";
+const end=r=>new Date(r.end_at).getTime(),beg=r=>new Date(r.start_at).getTime();
+const fmt=t=>new Date(t).toLocaleString("fr-FR",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+function el(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;parent.append(e);return e}
+const who=r=>names[r.user_id]||"Profil sans nom";
+async function guard(p){const{error}=await p;if(error){say(error.code==="23P01"?"Créneau occupé (secours compris). Choisissez un autre horaire.":error.code==="23503"?"Cette imprimante a des réservations : supprimez-les d’abord.":error.message);return false}return true}
+
+$("toggle").onclick=()=>{signup=!signup;$("nameL").hidden=!signup;$("name").required=signup;$("loginBtn").textContent=signup?"Créer le compte":"Se connecter";$("toggle").textContent=signup?"J’ai déjà un compte":"Créer un compte";$("pw").autocomplete=signup?"new-password":"current-password"};
+$("login").onsubmit=async e=>{e.preventDefault();say();
+ const c={email:$("email").value.trim(),password:$("pw").value};
+ const{data,error}=signup?await sb.auth.signUp({...c,options:{data:{name:$("name").value.trim()}}}):await sb.auth.signInWithPassword(c);
+ if(error)return say(error.message);
+ if(!data.session)return say("Compte créé. Si la confirmation par e-mail est activée dans Supabase, confirmez-le puis connectez-vous.");
+ start()};
+$("out").onclick=async()=>{await sb.auth.signOut();location.reload()};
+
+async function start(){
+ const{data:{session}}=await sb.auth.getSession();if(!session)return;
+ me=session.user.id;$("auth").hidden=true;$("app").hidden=false;
+ const dflt=new Date(Math.ceil(Date.now()/9e5)*9e5);$("debut").value=new Date(dflt-dflt.getTimezoneOffset()*6e4).toISOString().slice(0,16);
+ await load();setInterval(load,30000)}
+async function load(){
+ const[a,b,c]=await Promise.all([sb.from("printers").select("*").order("name"),sb.from("bookings").select("*").gte("end_at",new Date(Date.now()-864e5).toISOString()).order("start_at"),sb.from("profiles").select("id,name,is_admin")]);
+ if(a.error||b.error||c.error)return say("Chargement impossible : "+(a.error||b.error||c.error).message);
+ printers=a.data;rows=b.data;names={};for(const p of c.data){names[p.id]=p.name;if(p.id===me)admin=p.is_admin}
+ $("who").textContent=(names[me]||"(sans nom)")+(admin?" (administrateur)":"");draw()}
+
+function draw(){
+ const sel=$("pid"),v=sel.value;sel.textContent="";for(const m of printers)el("option",m.name,sel).value=m.id;if(printers.some(m=>m.id===v))sel.value=v;
+ const W=$("week");W.textContent="";
+ for(const m of printers){
+  el("h2",m.name,W);const sc=el("div","",W);sc.className="scale";for(const h of [0,6,12,18,24])el("span",h+" h",sc);
+  for(let i=0;i<7;i++){
+   const a=new Date();a.setHours(0,0,0,0);a.setDate(a.getDate()+i);const b=new Date(a);b.setDate(b.getDate()+1);
+   const row=el("div","",W);row.className="day";el("span",a.toLocaleDateString("fr-FR",{weekday:"short",day:"numeric"}),row);
+   const bed=el("div","",row);bed.className="bed";
+   for(const r of rows.filter(x=>x.printer_id===m.id&&beg(x)<b&&end(x)>a)){
+    const x=el("i","",bed),s=Math.max(beg(r),a),e=Math.min(end(r),b);
+    el("div",who(r),x);el("div",(r.backup?"Secours : ":"")+r.piece,x);x.dataset.p=r.priority;
+    x.style.left=(s-a)/(b-a)*100+"%";x.style.width=(e-s)/(b-a)*100+"%";x.style.background=`var(--p${r.priority})`;
+    x.title=`${who(r)} : ${r.piece}, ${fmt(beg(r))} → ${fmt(end(r))}`}}}
+ const L=$("list");L.textContent="";const todo=rows.filter(r=>end(r)>Date.now());
+ if(!todo.length)el("p","Aucune impression prévue.",L);
+ for(const r of todo){
+  const li=el("li","",L);li.style.borderLeftColor=`var(--p${r.priority})`;
+  const d=el("div","",li);el("strong",(r.backup?"Secours si raté : ":"")+r.piece+", par "+who(r),d);
+  el("p",`${printers.find(m=>m.id===r.printer_id)?.name||""} · ${fmt(beg(r))} → ${fmt(end(r))} · priorité ${P[r.priority].toLowerCase()}`,d);
+  if(r.user_id===me||admin){const label=r.backup?"Libérer le secours":"Annuler",b=el("button",label,li);
+   b.onclick=async()=>{if(b.textContent===label)return b.textContent="Confirmer";if(await guard(sb.from("bookings").delete().eq("id",r.id)))load()}}}
+ $("adm").hidden=!admin;const box=$("machines");if(box.contains(document.activeElement))return;box.textContent="";
+ for(const m of printers){const row=el("div","",box);row.className="row";
+  const inp=el("input","",row);inp.value=m.name;inp.maxLength=60;inp.setAttribute("aria-label","Nom de l’imprimante");
+  el("button","Renommer",row).onclick=async()=>{const n=inp.value.trim();if(n&&await guard(sb.from("printers").update({name:n}).eq("id",m.id)))load()};
+  const del=el("button","Supprimer",row);
+  del.onclick=async()=>{if(printers.length<2)return say("Gardez au moins une imprimante.");if(del.textContent==="Supprimer")return del.textContent="Confirmer";if(await guard(sb.from("printers").delete().eq("id",m.id)))load()}}}
+
+$("addm").onclick=async()=>{const n=$("newm").value.trim();if(n&&await guard(sb.from("printers").insert({name:n}))){$("newm").value="";load()}};
+$("f").onsubmit=async e=>{e.preventDefault();say();const dur=+$("h").value*60+ +$("mn").value;
+ if(dur<1)return say("Indiquez une durée.");
+ const ok=await guard(sb.rpc("book",{p_printer:$("pid").value,p_piece:$("piece").value,p_start:new Date($("debut").value).toISOString(),p_dur:dur,p_prio:+$("prio").value}));
+ if(ok){say("Créneau réservé.");$("piece").value="";load()}};
+start();
+</script></main></body></html>
